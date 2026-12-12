@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Jarvis — voice assistant</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0a1020">
+<link rel="icon" href="icon.svg">
 <style>
 :root{--bg:#0a1020;--panel:#121a2e;--line:#243150;--text:#e8eefc;--dim:#8fa0c4;--glow:#6fb8ff;--hot:#ffb454;--bad:#ff7a7a}
 *{box-sizing:border-box}
@@ -40,7 +43,7 @@ form input{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);b
 </head>
 <body>
 <header>
-  <h1>Jarvis</h1>
+  <h1>Jarvis <span style="font-size:11px;color:var(--dim);font-weight:400">v3</span></h1>
   <div style="display:flex;gap:8px">
     <button class="small" id="hf" aria-pressed="false" title="Keeps listening. Say 'Jarvis' first.">Hands-free</button>
     <button class="small" id="gear">Settings</button>
@@ -199,7 +202,8 @@ $("hf").onclick = () => {
 };
 $("f").onsubmit = e => { e.preventDefault(); const v = $("txt").value; $("txt").value = ""; if (v.trim()){ const hf = handsFree; handsFree = false; handle(v); handsFree = hf; } };
 
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
 add("sys", "Try: “open Instagram”, “open TikTok messages”, “search for pizza near me”, or ask anything.");
 </script>
 </body>
-  </html>
+</html>
