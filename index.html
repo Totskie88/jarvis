@@ -119,7 +119,7 @@ function openUrl(label, url){
 
 function local(cmd){
   const t = cmd.toLowerCase().replace(/[.,!?]/g,"").trim();
-  if (/^(check|read|show|open)( my)? (messages|dms|inbox|notifications)$/.test(t) || /^(any|do i have)( new)? messages/.test(t)){
+  if (/^(check|read|show|open)( my)? (messages?|dms?|inbox|notifications)$/.test(t) || /^(any|do i have)( new)? messages?/.test(t) || /^how many (new )?(messages?|dms?)/.test(t) || /messages? (me )?today/.test(t)){
     add("ai", "I can't read your messages myself. Tap an inbox to open it:", Object.values(INBOX));
     say("I can't read your messages for you, but I put your inboxes on screen. Tap one to open it.");
     return true;
