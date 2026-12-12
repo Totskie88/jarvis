@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Jarvis — voice assistant</title>
+<style>
+:root{--bg:#0a1020;--panel:#121a2e;--line:#243150;--text:#e8eefc;--dim:#8fa0c4;--glow:#6fb8ff;--hot:#ffb454;--bad:#ff7a7a}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:16px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;max-width:640px;margin:0 auto;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom)}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 0}
+h1{font-size:20px;margin:0;font-weight:600;letter-spacing:.02em}
+.small{background:none;border:1px solid var(--line);color:var(--dim);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
+.small[aria-pressed=true]{color:var(--hot);border-color:var(--hot)}
+#settings{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+#settings.open{display:block}
+#settings label{font-size:13px;color:var(--dim);display:block;margin-bottom:6px}
+#settings input{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:15px}
+#settings p{font-size:12px;color:var(--dim);margin:8px 0 0}
+#log{flex:1;overflow-y:auto;padding:6px 0;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;word-wrap:break-word}
+.me{align-self:flex-end;background:#1c2a4a}
+.ai{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}
+.sys{align-self:center;color:var(--dim);font-size:13px;text-align:center}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.links a{color:var(--glow);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:14px;text-decoration:none}
+#dock{padding:10px 0 14px;display:flex;flex-direction:column;align-items:center;gap:12px}
+#orb{width:84px;height:84px;border-radius:50%;border:0;cursor:pointer;background:radial-gradient(circle at 35% 30%,#d6ecff,var(--glow) 45%,#2a5fa8);box-shadow:0 0 28px 4px rgba(111,184,255,.45);transition:box-shadow .2s,background .2s}
+#orb:focus-visible,.small:focus-visible,#go:focus-visible{outline:2px solid var(--text);outline-offset:3px}
+#orb.listening{background:radial-gradient(circle at 35% 30%,#fff1d6,var(--hot) 45%,#b86a12);box-shadow:0 0 36px 8px rgba(255,180,84,.55);animation:pulse 1.2s ease-in-out infinite}
+#orb.speaking{animation:pulse .6s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.07)}}
+@media (prefers-reduced-motion:reduce){#orb.listening,#orb.speaking{animation:none}}
+#status{font-size:13px;color:var(--dim);min-height:20px}
+form{display:flex;gap:8px;width:100%}
+form input{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:16px}
+#go{padding:0 16px;border-radius:10px;border:0;background:var(--glow);color:#06101f;font-weight:600;font-size:15px;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+  <h1>Jarvis</h1>
+  <div style="display:flex;gap:8px">
+    <button class="small" id="hf" aria-pressed="false" title="Keeps listening. Say 'Jarvis' first.">Hands-free</button>
+    <button class="small" id="gear">Settings</button>
+  </div>
+</header>
+
+<section id="settings">
+  <label for="key">Claude API key</label>
+  <input id="key" type="password" placeholder="sk-ant-..." autocomplete="off">
+  <p>Saved only in this browser. Never put your key in the GitHub repo. Get one at console.anthropic.com.</p>
+</section>
+
+<main id="log" aria-live="polite"></main>
+
+<div id="dock">
+  <div id="status">Tap the orb and talk</div>
+  <button id="orb" aria-label="Start listening"></button>
+  <form id="f">
+    <input id="txt" placeholder="Or type a command" autocomplete="off">
+    <button id="go" type="submit">Send</button>
+  </form>
+</div>
+
+<script>
+const MODEL = "claude-sonnet-5-5";
+const SITES = {
+  youtube:"https://www.youtube.com", google:"https://www.google.com", github:"https://github.com",
+  instagram:"https://www.instagram.com", facebook:"https://www.facebook.com", tiktok:"https://www.tiktok.com",
+  gmail:"https://mail.google.com", whatsapp:"https://web.whatsapp.com", twitter:"https://x.com", x:"https://x.com",
+  reddit:"https://www.reddit.com", netflix:"https://www.netflix.com", spotify:"https://open.spotify.com",
+  maps:"https://maps.google.com", chatgpt:"https://chatgpt.com", claude:"https://claude.ai", amazon:"https://www.amazon.com",
+  discord:"https://discord.com/app", telegram:"https://web.telegram.org", linkedin:"https://www.linkedin.com"
+};
+const INBOX = {
+  instagram:["Instagram","https://www.instagram.com/direct/inbox/"],
+  facebook:["Facebook","https://www.facebook.com/messages"],
+  tiktok:["TikTok","https://www.tiktok.com/messages"]
+};
+
+const $ = id => document.getElementById(id);
+const log = $("log"), orb = $("orb"), statusEl = $("status");
+let history = [], listening = false, handsFree = false, rec = null, speaking = false;
+
+try { $("key").value = localStorage.getItem("jarvis_key") || ""; } catch(e){}
+$("key").addEventListener("change", () => { try { localStorage.setItem("jarvis_key", $("key").value.trim()); } catch(e){} });
+$("gear").onclick = () => $("settings").classList.toggle("open");
+
+function add(cls, text, links){
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.textContent = text;
+  if (links){
+    const w = document.createElement("div"); w.className = "links";
+    links.forEach(([label,url]) => { const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; a.textContent = label; w.appendChild(a); });
+    d.appendChild(w);
+  }
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+
+function say(text){
+  add("ai", text);
+  if (!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const clean = text.replace(/[*_#`>\[\]]/g,"").replace(/https?:\/\/\S+/g,"link");
+  const u = new SpeechSynthesisUtterance(clean);
+  u.onstart = () => { speaking = true; orb.classList.add("speaking"); if (rec && listening) try{rec.stop()}catch(e){} };
+  u.onend = u.onerror = () => { speaking = false; orb.classList.remove("speaking"); if (handsFree) startRec(); };
+  speechSynthesis.speak(u);
+}
+
+function openUrl(label, url){
+  const w = window.open(url, "_blank", "noopener");
+  if (w) say("Opening " + label + ".");
+  else add("ai", "Your browser blocked the popup. Tap to open " + label + ":", [[label, url]]);
+}
+
+function local(cmd){
+  const t = cmd.toLowerCase().replace(/[.,!?]/g,"").trim();
+  if (/^(check|read|show|open)( my)? (messages|dms|inbox|notifications)$/.test(t) || /^(any|do i have)( new)? messages/.test(t)){
+    add("ai", "I can't read your messages myself. Tap an inbox to open it:", Object.values(INBOX));
+    say("I can't read your messages for you, but I put your inboxes on screen. Tap one to open it.");
+    return true;
+  }
+  let m = t.match(/^(?:open|go to|launch)\s+(instagram|facebook|tiktok)\s+(?:messages|dms|inbox)$/);
+  if (m){ const [l,u] = INBOX[m[1]]; openUrl(l + " messages", u); return true; }
+  m = t.match(/^(?:open|go to|launch)\s+(.+)$/);
+  if (m){
+    const name = m[1].replace(/^the\s+/,"").replace(/\s+/g,"");
+    if (SITES[name]){ openUrl(name, SITES[name]); return true; }
+    if (/^[a-z0-9-]+\.[a-z.]{2,}$/.test(name)){ openUrl(name, "https://" + name); return true; }
+  }
+  m = t.match(/^search youtube for\s+(.+)$/);
+  if (m){ openUrl("YouTube", "https://www.youtube.com/results?search_query=" + encodeURIComponent(m[1])); return true; }
+  m = t.match(/^(?:google|search(?: google)?(?: for)?)\s+(.+)$/);
+  if (m){ openUrl("Google", "https://www.google.com/search?q=" + encodeURIComponent(m[1])); return true; }
+  if (/^stop( talking)?$|^be quiet$|^shut up$/.test(t)){ speechSynthesis.cancel(); return true; }
+  return false;
+}
+
+async function askClaude(text){
+  const key = $("key").value.trim();
+  if (!key){ $("settings").classList.add("open"); say("Add your Claude API key in Settings so I can answer questions."); return; }
+  history.push({role:"user", content:text});
+  const thinking = add("sys", "Thinking…");
+  try{
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method:"POST",
+      headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body: JSON.stringify({
+        model: MODEL, max_tokens: 500,
+        system: "You are Jarvis, a voice assistant. Replies are spoken aloud: keep them short (1 to 3 sentences), plain text, no markdown or lists. If you lack live data, say so briefly.",
+        messages: history.slice(-12)
+      })
+    });
+    const data = await r.json();
+    thinking.remove();
+    if (!r.ok) throw new Error(data.error?.message || "Request failed");
+    const reply = data.content.map(c => c.text || "").join("").trim();
+    history.push({role:"assistant", content:reply});
+    say(reply);
+  }catch(e){
+    thinking.remove(); history.pop();
+    say("Claude error: " + e.message);
+  }
+}
+
+function handle(raw){
+  let text = raw.trim();
+  if (handsFree){
+    if (!/^(hey |ok |okay )?jarvis/i.test(text)) return;
+    text = text.replace(/^(hey |ok |okay )?jarvis[,.]?\s*/i,"");
+    if (!text) { say("Yes?"); return; }
+  }
+  add("me", text);
+  if (!local(text)) askClaude(text);
+}
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function startRec(){
+  if (!SR){ statusEl.textContent = "Voice input needs Chrome, Edge or Safari. You can still type."; return; }
+  if (listening || speaking) return;
+  rec = new SR(); rec.lang = navigator.language || "en-US"; rec.interimResults = false; rec.continuous = handsFree;
+  rec.onstart = () => { listening = true; orb.classList.add("listening"); statusEl.textContent = handsFree ? "Listening. Say “Jarvis …”" : "Listening…"; };
+  rec.onresult = e => { const r = e.results[e.results.length-1]; if (r.isFinal) handle(r[0].transcript); };
+  rec.onerror = e => { if (e.error === "not-allowed"){ handsFree = false; $("hf").setAttribute("aria-pressed","false"); statusEl.textContent = "Microphone blocked. Allow it in your browser settings."; } };
+  rec.onend = () => { listening = false; orb.classList.remove("listening"); statusEl.textContent = "Tap the orb and talk"; if (handsFree && !speaking) setTimeout(startRec, 300); };
+  try{ rec.start(); }catch(e){}
+}
+function stopRec(){ handsFree = false; $("hf").setAttribute("aria-pressed","false"); try{ rec && rec.stop(); }catch(e){} }
+
+orb.onclick = () => { if (listening){ stopRec(); } else { speechSynthesis.cancel(); startRec(); } };
+$("hf").onclick = () => {
+  handsFree = !handsFree;
+  $("hf").setAttribute("aria-pressed", handsFree);
+  if (handsFree){ try{rec && rec.stop()}catch(e){} setTimeout(startRec, 200); } else { try{rec && rec.stop()}catch(e){} }
+};
+$("f").onsubmit = e => { e.preventDefault(); const v = $("txt").value; $("txt").value = ""; if (v.trim()){ const hf = handsFree; handsFree = false; handle(v); handsFree = hf; } };
+
+add("sys", "Try: “open Instagram”, “open TikTok messages”, “search for pizza near me”, or ask anything.");
+</script>
+</body>
+  </html>
