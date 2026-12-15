@@ -43,7 +43,7 @@ form input{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);b
 </head>
 <body>
 <header>
-  <h1>Jarvis <span style="font-size:11px;color:var(--dim);font-weight:400">v3</span></h1>
+  <h1>Jarvis <span style="font-size:11px;color:var(--dim);font-weight:400">v4</span></h1>
   <div style="display:flex;gap:8px">
     <button class="small" id="hf" aria-pressed="false" title="Keeps listening. Say 'Jarvis' first.">Hands-free</button>
     <button class="small" id="gear">Settings</button>
@@ -71,9 +71,12 @@ form input{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);b
 const MODEL = "claude-sonnet-5-5";
 const SITES = {
   youtube:"https://www.youtube.com", google:"https://www.google.com", github:"https://github.com",
-  instagram:"https://www.instagram.com", facebook:"https://www.facebook.com", tiktok:"https://www.tiktok.com",
+  instagram:"https://www.instagram.com", facebook:"https://www.facebook.com", fb:"https://www.facebook.com",
+  tiktok:"https://www.tiktok.com", messenger:"https://www.messenger.com",
+  spotify:"https://open.spotify.com", roblox:"https://www.roblox.com",
+  chrome:"https://www.google.com", crome:"https://www.google.com",
   gmail:"https://mail.google.com", whatsapp:"https://web.whatsapp.com", twitter:"https://x.com", x:"https://x.com",
-  reddit:"https://www.reddit.com", netflix:"https://www.netflix.com", spotify:"https://open.spotify.com",
+  reddit:"https://www.reddit.com", netflix:"https://www.netflix.com",
   maps:"https://maps.google.com", chatgpt:"https://chatgpt.com", claude:"https://claude.ai", amazon:"https://www.amazon.com",
   discord:"https://discord.com/app", telegram:"https://web.telegram.org", linkedin:"https://www.linkedin.com"
 };
@@ -115,9 +118,10 @@ function say(text){
 }
 
 function openUrl(label, url){
-  const w = window.open(url, "_blank", "noopener");
+  const w = window.open(url, "_blank");
   if (w) say("Opening " + label + ".");
-  else add("ai", "Your browser blocked the popup. Tap to open " + label + ":", [[label, url]]);
+  else say("Tap the button to open " + label + ".");
+  if (!w) add("ai", label, [[label, url]]);
 }
 
 function local(cmd){
@@ -203,7 +207,7 @@ $("hf").onclick = () => {
 $("f").onsubmit = e => { e.preventDefault(); const v = $("txt").value; $("txt").value = ""; if (v.trim()){ const hf = handsFree; handsFree = false; handle(v); handsFree = hf; } };
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
-add("sys", "Try: “open Instagram”, “open TikTok messages”, “search for pizza near me”, or ask anything.");
+add("sys", "Try: “open Instagram”, “open Messenger”, “open Roblox”, “search for pizza near me”, or ask anything.");
 </script>
 </body>
 </html>
