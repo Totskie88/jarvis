@@ -176,11 +176,10 @@ async function askClaude(text){
 
 function handle(raw){
   let text = raw.trim();
-  if (handsFree){
-    if (!/^(hey |ok |okay )?jarvis/i.test(text)) return;
-    text = text.replace(/^(hey |ok |okay )?jarvis[,.]?\s*/i,"");
-    if (!text) { say("Yes?"); return; }
-  }
+  const wake = /^(hey |ok |okay )?jarvis[,.]?\s*/i;
+  if (handsFree && !wake.test(text)) return;
+  text = text.replace(wake,"");
+  if (!text) { say("Yes?"); return; }
   add("me", text);
   if (!local(text)) askClaude(text);
 }
